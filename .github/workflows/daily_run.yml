@@ -54,6 +54,25 @@ jobs:
           python ingestion/extract_itunes.py
           python ingestion/generate_events.py
 
+      # Without GCP credentials the dbt and BigQuery steps can't run, so check what
+      # can be checked offline: the dbt project parses, and the forecast trains on
+      # the generated payouts.
+      - name: dbt parse (Offline Validation)
+        if: steps.check_creds.outputs.has_creds != 'true'
+        run: |
+          pip install dbt-bigquery==1.7.0
+          mkdir -p ~/.dbt
+          printf 'podcast_ad_analytics:\n  target: ci\n  outputs:\n    ci:\n      type: bigquery\n      method: oauth\n      project: parse-only\n      dataset: dbt_ci\n      threads: 1\n' > ~/.dbt/profiles.yml
+          cd dbt_project
+          dbt deps
+          dbt parse
+
+      - name: Run Forecast (Offline Validation)
+        if: steps.check_creds.outputs.has_creds != 'true'
+        run: |
+          pip install -r forecasting/requirements.txt
+          python forecasting/forecast_revenue.py --offline
+
       - name: Run dbt
         if: steps.check_creds.outputs.has_creds == 'true'
         run: |

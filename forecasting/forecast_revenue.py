@@ -1,11 +1,33 @@
+"""90-day revenue forecast with Prophet.
+
+    python forecasting/forecast_revenue.py            # read fct_payouts in BigQuery, write the forecast back
+    python forecasting/forecast_revenue.py --offline  # read data/raw/payouts.json, write data/revenue_forecast_90d.csv
+"""
+import argparse
+import json
 import os
-from google.cloud import bigquery
+import sys
+
 import pandas as pd
 from prophet import Prophet
 
-# Setup BigQuery client
 PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "your-gcp-project-id")
-client = bigquery.Client(project=PROJECT_ID)
+RAW_DIR = "data/raw"
+
+
+def _client():
+    from google.cloud import bigquery
+    return bigquery.Client(project=PROJECT_ID)
+
+
+def extract_offline_revenue(path=os.path.join(RAW_DIR, "payouts.json")):
+    """Same aggregation as the BigQuery query, on the generated payouts file."""
+    with open(path) as f:
+        df = pd.DataFrame(json.load(f))
+    df = df[df["status"] == "paid"]
+    df["ds"] = pd.to_datetime(df["payout_date"]).dt.normalize()
+    return df.groupby("ds", as_index=False)["amount"].sum().rename(columns={"amount": "y"})
+
 
 def extract_historical_revenue():
     # We aggregate revenue by day to feed into Prophet
@@ -18,7 +40,7 @@ def extract_historical_revenue():
     GROUP BY 1
     ORDER BY 1
     """
-    df = client.query(query).to_dataframe()
+    df = _client().query(query).to_dataframe()
     return df
 
 def generate_forecast(df):
@@ -37,6 +59,8 @@ def generate_forecast(df):
     return future_forecast
 
 def load_forecast_to_bq(forecast_df):
+    from google.cloud import bigquery
+    client = _client()
     table_id = f"{PROJECT_ID}.podcast_raw.revenue_forecast_90d"
     
     job_config = bigquery.LoadJobConfig(
@@ -50,12 +74,19 @@ def load_forecast_to_bq(forecast_df):
     print(f"Loaded {job.output_rows} forecasted rows to {table_id}")
 
 if __name__ == "__main__":
-    try:
-        hist_df = extract_historical_revenue()
-        if hist_df.empty:
-            print("No historical data found. Skipping forecast.")
-        else:
-            forecast_df = generate_forecast(hist_df)
-            load_forecast_to_bq(forecast_df)
-    except Exception as e:
-        print(f"Forecasting failed: {e}")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--offline", action="store_true", help="use data/raw/payouts.json, no BigQuery")
+    args = ap.parse_args()
+
+    hist_df = extract_offline_revenue() if args.offline else extract_historical_revenue()
+    if hist_df.empty:
+        print("No historical data found. Skipping forecast.")
+        sys.exit(0)
+    forecast_df = generate_forecast(hist_df)
+    if args.offline:
+        out = "data/revenue_forecast_90d.csv"
+        forecast_df.to_csv(out, index=False)
+        print(f"Wrote {len(forecast_df)} forecast rows to {out}")
+    else:
+        # Errors are no longer swallowed: a failed forecast fails the workflow run.
+        load_forecast_to_bq(forecast_df)
