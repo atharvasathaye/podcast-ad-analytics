@@ -12,7 +12,7 @@ def extract_podcasts():
     for term in TERMS:
         # Search for podcasts by term
         url = f"https://itunes.apple.com/search?term={term}&media=podcast&limit=20"
-        response = requests.get(url)
+        response = requests.get(url, timeout=30)
         if response.status_code == 200:
             results = response.json().get("results", [])
             for res in results:
@@ -24,10 +24,15 @@ def extract_podcasts():
                     "release_date": res.get("releaseDate"),
                     "country": res.get("country")
                 })
+        else:
+            print(f"  iTunes search for '{term}' returned HTTP {response.status_code}")
         time.sleep(1) # Be nice to the API
-    
+
     # Deduplicate by podcast_id
     unique_podcasts = {p["podcast_id"]: p for p in podcasts}.values()
+    if not unique_podcasts:
+        # Fail loudly: an empty file makes every later step produce nothing.
+        raise SystemExit("iTunes returned no podcasts; stopping before writing empty data.")
     
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     with open(f"{OUTPUT_DIR}/podcasts.json", "w") as f:

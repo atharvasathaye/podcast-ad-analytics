@@ -9,6 +9,9 @@ on:
       - 'dbt_project/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   dbt_ci:
     runs-on: ubuntu-latest
