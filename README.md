@@ -1,8 +1,13 @@
 # Podcast Ad Marketplace Analytics
 
-An end-to-end data engineering and analytics pipeline for a podcast ad marketplace, modeled after platforms like RedCircle or Midroll. 
+A data pipeline and dimensional model for a podcast ad marketplace, the kind of business where advertisers buy impressions on shows and the platform splits revenue with creators.
 
-This project ingests real podcast metadata and synthesizes realistic ad campaign transactions. It transforms the raw events into actionable business intelligence using dbt and BigQuery, and generates revenue forecasts.
+It pulls real podcast metadata from the iTunes Search API, generates synthetic campaign, impression and payout events, models them in BigQuery with dbt into facts, dimensions and marts (funnel, marketplace, revenue reporting), and forecasts revenue.
+
+<!-- Visuals to add:
+     1. docs/images/dbt_lineage.png - dbt docs lineage graph
+     2. docs/images/forecast.png    - revenue forecast chart from forecasting/forecast_revenue.py
+-->
 
 > **Note**: The ad campaign events, impressions, and payouts in this dataset are *synthetic*. They were generated using Python (`Faker` and `NumPy`) for demonstration purposes.
 
@@ -11,15 +16,15 @@ This project ingests real podcast metadata and synthesizes realistic ad campaign
 1. **Ingestion Layer (Python)**: Fetches real podcast data from the iTunes Search API and generates synthetic events.
 2. **Data Warehouse (BigQuery)**: Stores raw, staging, and modeled data.
 3. **Transformation Layer (dbt)**: Cleans, tests, and models the data into dimension, fact, and mart tables.
-4. **Forecasting (Prophet)**: Predicts future revenue based on historical data.
-5. **Orchestration (GitHub Actions)**: Automates the pipeline with a daily scheduled run and PR checks.
+4. **Forecasting (Prophet)**: Forecasts revenue from the payout history.
+5. **Orchestration (GitHub Actions)**: A daily scheduled run and dbt checks on pull requests. Without GCP secrets the daily run works in offline mode: it generates the events, parses the dbt project and trains the forecast, but skips BigQuery.
 
 ## Setup Instructions
 
 ### 1. Prerequisites
 - A Google Cloud Platform (GCP) account.
 - A BigQuery project (free tier is sufficient).
-- A Service Account with BigQuery Admin privileges. Download the JSON key.
+- A service account with the BigQuery Data Editor and BigQuery Job User roles. Download the JSON key.
 
 ### 2. Local Setup
 1. Clone this repository.
@@ -55,4 +60,4 @@ To enable GitHub actions, add the following secrets to your GitHub repository:
 - `GCP_CREDENTIALS`: The raw JSON content of your service account key.
 
 ## Data Quality & Testing
-This project uses generic and custom singular dbt tests to catch deliberate anomalies planted during the synthetic data generation (e.g. duplicate downloads, missing listener IDs). Tests will assert that impressions never exceed downloads and that payouts reconcile perfectly.
+The event generator plants problems on purpose (duplicate downloads, missing listener IDs). Generic dbt tests catch those, and two singular tests check that impressions never exceed downloads (`assert_impressions_less_than_downloads.sql`) and that payouts stay within campaign budget (`assert_payouts_within_budget.sql`).
