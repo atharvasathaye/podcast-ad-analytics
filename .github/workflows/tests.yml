@@ -1,0 +1,23 @@
+name: tests
+
+# Unit tests for the synthetic event generator. No cloud credentials needed.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install faker==19.13.0 numpy==1.26.2 pytest
+      - run: python -m pytest -q tests
