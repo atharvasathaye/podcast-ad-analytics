@@ -4,22 +4,39 @@ A data pipeline and dimensional model for a podcast ad marketplace, the kind of 
 
 It pulls real podcast metadata from the iTunes Search API, generates synthetic campaign, impression and payout events, models them in BigQuery with dbt into facts, dimensions and marts (funnel, marketplace, revenue reporting), and forecasts revenue.
 
-<!-- Visuals to add:
-     1. docs/images/dbt_lineage.png - dbt docs lineage graph
-     2. docs/images/forecast.png    - revenue forecast chart from forecasting/forecast_revenue.py
--->
+## What is real and what is synthetic
 
-> **Note**: The ad campaign events, impressions, and payouts in this dataset are *synthetic*. They were generated using Python (`Faker` and `NumPy`) for demonstration purposes.
+- **Real:** podcast and show metadata from the iTunes Search API.
+- **Synthetic:** episodes, advertisers, campaigns, downloads, impressions and payouts, generated with Faker and NumPy in `ingestion/`. The generator plants problems on purpose: about 5% of downloads have no listener ID and about 1% are duplicated.
+- Payout amounts are drawn at random and are not tied to impressions or CPM, so the revenue marts show how the model fits together rather than a believable revenue picture. The revenue-share model splits each campaign's budget 70/30 between creators and the marketplace.
 
-## Architecture
+## Model
 
-1. **Ingestion Layer (Python)**: Fetches real podcast data from the iTunes Search API and generates synthetic events.
-2. **Data Warehouse (BigQuery)**: Stores raw, staging, and modeled data.
-3. **Transformation Layer (dbt)**: Cleans, tests, and models the data into dimension, fact, and mart tables.
-4. **Forecasting (Prophet)**: Forecasts revenue from the payout history.
-5. **Orchestration (GitHub Actions)**: A daily scheduled run and dbt checks on pull requests. Without GCP secrets the daily run works in offline mode: it generates the events, parses the dbt project and trains the forecast, but skips BigQuery.
+```mermaid
+flowchart LR
+    itunes[("iTunes Search API")] --> ext["extract_itunes.py"]
+    ext --> gen["generate_events.py"]
+    ext & gen --> load["load_to_bq.py"] --> raw[("BigQuery<br/>podcast_raw")]
+    raw --> stg["stg_* (7 models)"]
+    stg --> dim["dim_advertisers, dim_creators,<br/>dim_podcasts"]
+    stg --> fct["fct_downloads, fct_ad_impressions,<br/>fct_payouts"]
+    stg --> rs["int_revenue_share<br/>30% marketplace cut"]
+    fct --> mf["mart_funnel"]
+    fct --> mm["mart_marketplace"]
+    dim & fct & rs --> mr["mart_revenue_reporting"]
+    rs --> mf
+    fct --> fc["forecast_revenue.py<br/>Prophet, 90 days"]
+```
 
-## Setup Instructions
+Besides the generic dbt tests, two singular tests check that impressions never exceed downloads and that payouts stay within campaign budget.
+
+The generator has its own tests (`pip install faker numpy pytest && pytest tests`), which check that the planted problems appear and that every impression falls inside its campaign's dates.
+
+## Running it on a schedule
+
+A daily GitHub Actions job runs the whole chain. Without GCP secrets it runs offline: it generates the events, parses the dbt project and trains the forecast on the local payouts file, skipping BigQuery. Pull requests that touch `dbt_project/` also get a dbt build when the secrets are set.
+
+## Running it yourself
 
 ### 1. Prerequisites
 - A Google Cloud Platform (GCP) account.
@@ -58,6 +75,3 @@ It pulls real podcast metadata from the iTunes Search API, generates synthetic c
 To enable GitHub actions, add the following secrets to your GitHub repository:
 - `GCP_PROJECT_ID`: Your GCP project ID.
 - `GCP_CREDENTIALS`: The raw JSON content of your service account key.
-
-## Data Quality & Testing
-The event generator plants problems on purpose (duplicate downloads, missing listener IDs). Generic dbt tests catch those, and two singular tests check that impressions never exceed downloads (`assert_impressions_less_than_downloads.sql`) and that payouts stay within campaign budget (`assert_payouts_within_budget.sql`).
