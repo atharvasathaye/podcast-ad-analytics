@@ -37,7 +37,7 @@ It pulls real podcast metadata from the iTunes Search API, generates synthetic c
    ```bash
    pip install -r ingestion/requirements.txt
    python ingestion/extract_itunes.py
-   python ingestion/generate_events.py
+   SEED=42 python ingestion/generate_events.py   # SEED is optional; set it to get the same data each run
    python ingestion/load_to_bq.py
    ```
 4. Run dbt:

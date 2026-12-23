@@ -4,9 +4,15 @@ import os
 from faker import Faker
 import numpy as np
 from datetime import datetime, timedelta
-import uuid
 
 OUTPUT_DIR = "data/raw"
+
+
+def seed_everything(seed):
+    """Make a run repeatable. Set SEED in the environment to use it from the CLI."""
+    random.seed(seed)
+    np.random.seed(seed)
+    Faker.seed(seed)
 
 def load_json(filename):
     with open(f"{OUTPUT_DIR}/{filename}", "r") as f:
@@ -59,7 +65,7 @@ def generate_events(episodes, campaigns):
         # Determine if this episode had an ad campaign active
         active_campaigns = random.sample(campaigns, k=random.randint(0, 2))
         
-        for i in range(num_downloads):
+        for _ in range(num_downloads):
             dl_id = fake.uuid4()
             dl_time = fake.date_time_between_dates(
                 datetime.fromisoformat(ep["publish_date"]), 
@@ -131,6 +137,9 @@ if __name__ == "__main__":
         print("Please run extract_itunes.py first!")
         exit(1)
         
+    if os.environ.get("SEED"):
+        seed_everything(int(os.environ["SEED"]))
+
     podcasts = load_json("podcasts.json")
     episodes = load_json("episodes.json")
     

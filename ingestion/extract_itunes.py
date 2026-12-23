@@ -46,10 +46,9 @@ def extract_episodes(podcasts):
     
     # We will simulate multiple episodes per podcast as the lookup API for episodes 
     # can be inconsistent or require RSS parsing which is heavy for a demo.
-    # To keep it simple and deterministic for the demo, we generate realistic metadata.
+    # To keep the demo simple, we generate realistic metadata instead.
     from faker import Faker
     import random
-    from datetime import datetime, timedelta
     
     fake = Faker()
     
